@@ -1,0 +1,8 @@
+{
+  "name": "NMR Pack",
+  "version": "0.1.0",
+  "api_version": "2.3",
+  "author": "STsuruga",
+  "description": "Bruker TopSpin の1次元 NMR(¹H・¹³C)の読み込み、位相・ベースライン・化学シフトの補正、積分、ピーク検出(P-310)",
+  "requires": ["numpy", "pandas", "matplotlib", "scipy"]
+}

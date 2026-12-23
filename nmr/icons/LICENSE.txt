@@ -1,0 +1,1 @@
+このフォルダの SVG は Tabler Icons (https://tabler.io/icons)。
