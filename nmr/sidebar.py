@@ -317,10 +317,6 @@ class PhasePage(Page):
         self.row(IconButton("自動", "wand", editor.auto_phase),
                  IconButton("0 に戻す", "restore", lambda: editor.edit(editor.m.set_phase, 0, 0)))
         self.box.addSpacing(10)
-        self.heading("「0」「1」を上に動かすと")
-        self.direction = SegmentedChoice(["増える(+)", "減る(−)"], stretch=True)
-        self.direction.chosen.connect(lambda k: editor.set_preference("phase_reversed", bool(k)))
-        self.box.addWidget(self.direction)
         self.heading("「0」「1」の速さ")
         self.speed = SegmentedChoice(["¼", "½", "1", "2", "4"], stretch=True)
         self.speed.setToolTip("ふつうの速さに対する倍率。Shift を押している間は、さらに 1/10")
@@ -329,7 +325,7 @@ class PhasePage(Page):
         self.box.addStretch(1)
 
     def _turn(self, order, degrees):
-        self.editor.m.turn(order, degrees * self.editor.phase_speed * (-1 if self.editor.phase_reversed else 1))
+        self.editor.m.turn(order, degrees * self.editor.phase_speed)
         self.editor.moved.emit()
 
     def _entered(self):
@@ -340,7 +336,6 @@ class PhasePage(Page):
         for knob, box, key in zip(self.knobs, self.boxes, ("p0", "p1")):
             knob.show_value(format_ppm(m.state[key], 1) + "°")
             box.show_value(m.state[key])
-        self.direction.set_index(int(self.editor.phase_reversed))
         self.speed.set_index(PHASE_SPEEDS.index(self.editor.phase_speed))
         self.pivot.setText(f"{format_ppm(m.ppm(m.state['pivot']), m.digits + 1)} ppm")
 

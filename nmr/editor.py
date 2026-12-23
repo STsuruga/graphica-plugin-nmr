@@ -45,18 +45,15 @@ class Editor(QObject):
         self.picked = None              # 校正で選んだピーク
         self.baseline_tool = "points"
         self.skip_solvent = True
-        self.phase_reversed = False     # True なら、位相の 0 / 1 を上に動かすと減る
         self.phase_speed = 1.0          # 位相の 0 / 1 の速さの倍率
         self.scale = 1.0                # 縦の基準。ドラッグの途中では変えない(動かすたびに高さが変わると見比べられない)
 
     # ---------------------------------------------------------------- 好み
     def preferences(self):
-        return {"skip_solvent": self.skip_solvent, "phase_reversed": self.phase_reversed,
-                "phase_speed": self.phase_speed}
+        return {"skip_solvent": self.skip_solvent, "phase_speed": self.phase_speed}
 
     def load_preferences(self, saved):
         self.skip_solvent = bool(saved.get("skip_solvent", True))
-        self.phase_reversed = bool(saved.get("phase_reversed", False))
         speed = saved.get("phase_speed")
         self.phase_speed = speed if speed in PHASE_SPEEDS else 1.0
 
