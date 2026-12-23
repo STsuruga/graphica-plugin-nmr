@@ -352,7 +352,8 @@ class NmrPanel(QWidget):
         self.ctx = ctx
         self.settings = load_settings(ctx.data_dir)
         self.editor = Editor(self)
-        self.editor.skip_solvent = bool(self.settings.get("skip_solvent", True))
+        self.editor.load_preferences(self.settings)
+        self.editor.preferences_changed.connect(lambda: self._remember(**self.editor.preferences()))
         self._waiting = False       # 開いたプロジェクトのデータを、まだ読んでいない
         self._build()
         self.window_ = ViewerWindow(self)
@@ -399,8 +400,7 @@ class NmrPanel(QWidget):
         folder = QFileDialog.getExistingDirectory(self.window_, "測定名か実験番号のフォルダを選ぶ",
                                                   self.settings.get("last_folder", ""))
         if folder:
-            self.settings["last_folder"] = os.path.dirname(folder)
-            self._save_settings()
+            self._remember(last_folder=os.path.dirname(folder))
             self.open_folders([folder])
 
     def open_folders(self, folders):
@@ -451,8 +451,7 @@ class NmrPanel(QWidget):
         try:
             if dialog.exec() != SendDialog.DialogCode.Accepted:
                 return
-            self.settings["send"] = dialog.options(before).to_dict()
-            self._save_settings()
+            self._remember(send=dialog.options(before).to_dict())
             self.add_to_graph(dialog.datasets)
         finally:
             dialog.deleteLater()
@@ -464,8 +463,9 @@ class NmrPanel(QWidget):
         self.window_.toast("グラフに追加しました(本体の Ctrl+Z 1回で戻せます)")
 
     # ---------------------------------------------------------------- 保存
-    def _save_settings(self):
-        self.settings["skip_solvent"] = self.editor.skip_solvent
+    def _remember(self, **changes):
+        # ほかのタブで変えた設定を消さないよう、読み直してから変わった分だけ入れる
+        self.settings = {**load_settings(self.ctx.data_dir), **changes}
         save_settings(self.ctx.data_dir, self.settings)
 
     def store(self):

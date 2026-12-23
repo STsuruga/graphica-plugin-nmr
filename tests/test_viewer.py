@@ -131,6 +131,24 @@ def test_phase_knob_is_one_undo(panel):
     assert abs(e.m.state["p0"] + e.m.state["p1"] * (peak - e.m.state["pivot"]) / e.m.size) < 2
 
 
+def test_phase_direction_and_speed_are_remembered(panel, ctx):
+    e, _canvas, page = mode(panel, "phase")
+    page.direction.buttons[1].click()
+    page.speed.buttons[3].click()
+    drag(page.knobs[0], (20, 50), (20, 0))
+    assert e.m.state["p0"] == pytest.approx(-40)
+    drag(page.knobs[1], (20, 0), (20, 50), SHIFT)
+    assert e.m.state["p1"] == pytest.approx(8)
+    other = NmrPanel(ctx)
+    assert other.editor.phase_reversed and other.editor.phase_speed == 2
+    other._remember(last_folder="x")
+    panel._remember(send={})
+    assert json.loads((ctx_path(ctx) / "settings.json").read_text(encoding="utf-8"))["last_folder"] == "x"
+    other.editor.load_preferences({"phase_speed": "fast"})
+    assert other.editor.phase_speed == 1 and not other.editor.phase_reversed
+    other.deleteLater()
+
+
 def test_click_moves_the_pivot(panel):
     e, canvas, _page = mode(panel, "phase")
     e.edit(e.m.set_phase, 5, 40)

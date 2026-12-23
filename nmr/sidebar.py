@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (
 )
 
 from .buttons import IconButton, SegmentedChoice, load_icon, mix
-from .editor import MODES
+from .editor import MODES, PHASE_SPEEDS
 from .measurement import format_ppm
 from .references import nucleus_label, references, solvent_label
 
@@ -316,10 +316,20 @@ class PhasePage(Page):
         self.box.addSpacing(4)
         self.row(IconButton("自動", "wand", editor.auto_phase),
                  IconButton("0 に戻す", "restore", lambda: editor.edit(editor.m.set_phase, 0, 0)))
+        self.box.addSpacing(10)
+        self.heading("「0」「1」を上に動かすと")
+        self.direction = SegmentedChoice(["増える(+)", "減る(−)"], stretch=True)
+        self.direction.chosen.connect(lambda k: editor.set_preference("phase_reversed", bool(k)))
+        self.box.addWidget(self.direction)
+        self.heading("「0」「1」の速さ")
+        self.speed = SegmentedChoice(["¼", "½", "1", "2", "4"], stretch=True)
+        self.speed.setToolTip("ふつうの速さに対する倍率。Shift を押している間は、さらに 1/10")
+        self.speed.chosen.connect(lambda k: editor.set_preference("phase_speed", PHASE_SPEEDS[k]))
+        self.box.addWidget(self.speed)
         self.box.addStretch(1)
 
     def _turn(self, order, degrees):
-        self.editor.m.turn(order, degrees)
+        self.editor.m.turn(order, degrees * self.editor.phase_speed * (-1 if self.editor.phase_reversed else 1))
         self.editor.moved.emit()
 
     def _entered(self):
@@ -330,6 +340,8 @@ class PhasePage(Page):
         for knob, box, key in zip(self.knobs, self.boxes, ("p0", "p1")):
             knob.show_value(format_ppm(m.state[key], 1) + "°")
             box.show_value(m.state[key])
+        self.direction.set_index(int(self.editor.phase_reversed))
+        self.speed.set_index(PHASE_SPEEDS.index(self.editor.phase_speed))
         self.pivot.setText(f"{format_ppm(m.ppm(m.state['pivot']), m.digits + 1)} ppm")
 
 
@@ -520,7 +532,7 @@ class PeakPage(Page):
         self.labeled("しきい値(最大に対して)", self.percent)
         self.solvent = ui.make_switch(QCheckBox("溶媒のピークを除く"))
         self.solvent.setChecked(editor.skip_solvent)
-        self.solvent.toggled.connect(lambda on: setattr(editor, "skip_solvent", on))
+        self.solvent.toggled.connect(lambda on: editor.set_preference("skip_solvent", on))
         self.box.addWidget(self.solvent)
         self.delete = IconButton("選択を消す", "eraser", lambda: editor.remove_peaks(editor.selection))
         self.clear = IconButton("すべて消す", "trash", lambda: editor.remove_peaks(editor.m.state["peaks"]))
@@ -553,6 +565,8 @@ class PeakPage(Page):
     def refresh(self):
         editor, m = self.editor, self.editor.m
         self.percent.show_value(editor.percent)
+        with QSignalBlocker(self.solvent):
+            self.solvent.setChecked(editor.skip_solvent)
         self.solvent.setText(f"溶媒のピークを除く({m.solvent.label})" if m.solvent else "溶媒のピークを除く")
         self.solvent.setEnabled(m.solvent is not None)
         peaks = sorted(m.state["peaks"])

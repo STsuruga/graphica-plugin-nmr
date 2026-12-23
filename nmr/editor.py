@@ -10,6 +10,7 @@ from .bruker import read_spectrum
 from .measurement import Measurement, no_baseline
 
 MODES = ("view", "phase", "base", "cal", "int", "peak")
+PHASE_SPEEDS = (0.25, 0.5, 1.0, 2.0, 4.0)
 MAX_ZOOM, MIN_ZOOM = 2000.0, 0.2
 FORMAT = 1
 
@@ -34,6 +35,7 @@ class Editor(QObject):
     viewed = Signal()           # 表示範囲だけが変わった
     runs_changed = Signal()     # 一覧が変わった
     notice = Signal(str)
+    preferences_changed = Signal()      # どのプロジェクトでも使う好みが変わった
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -43,7 +45,24 @@ class Editor(QObject):
         self.picked = None              # 校正で選んだピーク
         self.baseline_tool = "points"
         self.skip_solvent = True
+        self.phase_reversed = False     # True なら、位相の 0 / 1 を上に動かすと減る
+        self.phase_speed = 1.0          # 位相の 0 / 1 の速さの倍率
         self.scale = 1.0                # 縦の基準。ドラッグの途中では変えない(動かすたびに高さが変わると見比べられない)
+
+    # ---------------------------------------------------------------- 好み
+    def preferences(self):
+        return {"skip_solvent": self.skip_solvent, "phase_reversed": self.phase_reversed,
+                "phase_speed": self.phase_speed}
+
+    def load_preferences(self, saved):
+        self.skip_solvent = bool(saved.get("skip_solvent", True))
+        self.phase_reversed = bool(saved.get("phase_reversed", False))
+        speed = saved.get("phase_speed")
+        self.phase_speed = speed if speed in PHASE_SPEEDS else 1.0
+
+    def set_preference(self, name, value):
+        setattr(self, name, value)
+        self.preferences_changed.emit()
 
     # ---------------------------------------------------------------- 測定
     @property
