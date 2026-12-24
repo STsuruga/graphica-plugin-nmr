@@ -347,7 +347,9 @@ class BaselinePage(Page):
     def build(self):
         editor = self.editor
         self.heading("自動(5次の多項式)")
-        self.box.addWidget(IconButton("自動", "wand", lambda: editor.edit(editor.m.auto_baseline)))
+        self.box.addWidget(IconButton(
+            "自動", "wand", lambda: editor.edit(editor.m.auto_baseline),
+            tool_tip="なだらかな傾きや曲がりに向いています。\n何度も波打つベースラインでは、かえって悪くなることがあります。"))
         self.heading("手動")
         self.tool = SegmentedChoice(["点", "係数"], stretch=True)
         self.tool.chosen.connect(self._choose_tool)
