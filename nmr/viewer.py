@@ -41,6 +41,14 @@ HINTS = {
 WELCOME = ("「測定を開く」で、TopSpin の測定名のフォルダか、その中の実験番号のフォルダを選びます。\n"
            "エクスプローラーからここへドラッグ&ドロップしても開けます。")
 
+# 保存した後に測定が変わっていたときの知らせ(reopen.py)のボタン。(文字, アイコン, 答え)
+ANSWERS = {
+    "positions": [("同じ ppm に合わせる", "ruler-2", "keep"), ("TopSpin の積分とピーク", "restore", "topspin")],
+    "calibration": [("保存したときの校正", "ruler-2", "keep"), ("TopSpin の校正", "restore", "topspin")],
+    "corrections": [("閉じる", "x", "keep")],
+    "unknown": [("このまま使う", "ruler-2", "keep"), ("TopSpin の積分とピーク", "restore", "topspin")],
+}
+
 # 開いているパネル。メニューの項目から同じタブのビューアを探すのに使う(ctx はタブごとに1つ)
 _PANELS = weakref.WeakSet()
 
@@ -104,7 +112,25 @@ def run_detail(run):
     if run.measurement is None:
         return "フォルダが見つかりません"
     raw = run.measurement.raw
-    return "・".join(t for t in (raw.expno, nucleus_label(raw.nucleus), solvent_label(raw.solvent)) if t)
+    return "・".join(t for t in ("要確認" if run.notices else "", raw.expno, nucleus_label(raw.nucleus),
+                                solvent_label(raw.solvent)) if t)
+
+
+class NoticeBar(QWidget):
+    """スペクトルの上に出す知らせ。答えるまで残る。"""
+
+    def __init__(self, notice, editor):
+        super().__init__()
+        self.setObjectName("nmrNotice")
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
+        line = QHBoxLayout(self)
+        line.setContentsMargins(14, 7, 10, 7)
+        line.setSpacing(8)
+        line.addWidget(Text(notice["text"], "text_primary"), 1)
+        self.buttons = {}
+        for text, icon, choice in ANSWERS[notice["kind"]]:
+            self.buttons[choice] = IconButton(text, icon, lambda c=choice: editor.answer(notice["kind"], c), "soft")
+            line.addWidget(self.buttons[choice])
 
 
 class ViewerWindow(QWidget):
@@ -116,7 +142,7 @@ class ViewerWindow(QWidget):
         self.setWindowTitle("NMR ビューア - Graphica")
         self.setAcceptDrops(True)
         self.panel, self.editor = panel, panel.editor
-        self._placed = False
+        self._placed, self._shown_notices = False, []
         self._build()
         self._shortcuts()
         self.editor.changed.connect(self.refresh)
@@ -185,6 +211,9 @@ class ViewerWindow(QWidget):
         center.setContentsMargins(0, 0, 0, 0)
         center.setSpacing(0)
         center.addLayout(heading)
+        self.notices = QVBoxLayout()
+        self.notices.setSpacing(1)
+        center.addLayout(self.notices)
         center.addWidget(self.canvas, 1)
         center.addWidget(self._line())
         center.addWidget(self.overview)
@@ -230,6 +259,7 @@ class ViewerWindow(QWidget):
     def _apply_colors(self):
         style = (f"ViewerWindow, #nmrPage {{ background: {ui.theme_color('surface')}; }}"
                  f"#nmrBar {{ background: {mix('text_secondary', 'surface', 0.13)}; }}"
+                 f"#nmrNotice {{ background: {mix('accent', 'surface', 0.14)}; }}"
                  f"#nmrLine {{ background: {ui.theme_color('border')}; }}"
                  f"QListWidget {{ background: transparent; border: none; }}")
         if style != getattr(self, "_style", None):
@@ -324,6 +354,18 @@ class ViewerWindow(QWidget):
         self.name.setToolTip(raw.path)
         self.detail.setText(f"{nucleus_label(raw.nucleus)} NMR({raw.frequency:.0f} MHz, {solvent_label(raw.solvent)})")
         self.hint.setText(HINTS[editor.mode])
+        self._show_notices(editor.run.notices)
+
+    def _show_notices(self, notices):
+        if notices == self._shown_notices:
+            return
+        self._shown_notices = list(notices)
+        while self.notices.count():
+            bar = self.notices.takeAt(0).widget()
+            bar.hide()
+            bar.deleteLater()
+        for notice in notices:
+            self.notices.addWidget(NoticeBar(notice, self.editor))
 
     def _welcome_clicked(self):
         if self.editor.run is not None:
