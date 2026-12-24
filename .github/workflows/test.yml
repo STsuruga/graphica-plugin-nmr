@@ -8,8 +8,5 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.11" }
       - name: Install Graphica and test deps
-        # プラグイン API 2.3 のある 2.8.0 が PyPI に出たら、pip install "graphica-plot>=2.8,<3" に替える
-        run: |
-          pip install "git+https://github.com/STsuruga/Graphica@master#subdirectory=Graphica_project"
-          pip install -r requirements-dev.txt
+        run: pip install "graphica-plot>=2.8,<3" -r requirements-dev.txt
       - run: pytest

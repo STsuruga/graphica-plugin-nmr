@@ -40,6 +40,8 @@ Graphica v2.8.0 以上(プラグイン API 2.3)。
 
 2次元 NMR、フーリエ変換していない測定(fid だけのもの)、TopSpin 以外の形式。
 
+Bruker・TopSpin は Bruker の商標です。このプラグインは Bruker とは関係がなく、Bruker のプログラムやライブラリは含まず、使いません。
+
 ## 開発
 
 ```
