@@ -26,6 +26,7 @@ class SendOptions:
     peaks: bool = True
     whole_range: bool = False
     normalize: bool = False             # 強度の最大を 100 に。定量に使えるよう、既定はそのまま
+    invert_x: bool = True               # X 軸を右ほど小さい向きにする(プラグイン API 2.4 の本体だけ)
 
     def to_dict(self):
         return asdict(self)
@@ -37,6 +38,12 @@ class SendOptions:
         if options.integral_style not in ("curve", "line"):
             options.integral_style = "curve"
         return options
+
+
+def has_other_data(existing, subplot):
+    """そのサブプロットに NMR 以外のデータがあるか。スペクトルから計算して作ったものは、列の名前で見分ける。"""
+    return any(ds.subplot_target == subplot and ds.source_plugin != PLUGIN_NAME and ds.x_col_name != PPM_COL
+               for ds in existing)
 
 
 def base_name(measurement):

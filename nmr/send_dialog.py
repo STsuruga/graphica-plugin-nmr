@@ -6,7 +6,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QCheckBox, QDialog, QHBoxLayout, QVBoxLayout, QWidget
 
 from .buttons import IconButton, SegmentedChoice
-from .datasets import INTENSITY_COL, PPM_COL, SendOptions, build_datasets
+from .datasets import INTENSITY_COL, PPM_COL, SendOptions, build_datasets, has_other_data
 from .plot_types import INTEGRAL, PEAKS, draw_integral, draw_peaks
 from .sidebar import Text
 
@@ -30,11 +30,13 @@ def draw_preview(ax, datasets):
 
 
 class SendDialog(QDialog):
-    def __init__(self, measurement, view, options, color, parent=None):
+    def __init__(self, measurement, view, options, color, parent=None, existing=None):
+        """existing はグラフにもうあるデータセット。None なら、X 軸の向きを変えられない本体(プラグイン API 2.3)。"""
         super().__init__(parent)
         self.setWindowTitle("グラフに送る")
         self._measurement, self._view, self._color = measurement, view, color
-        self.datasets = []
+        self.datasets = build_datasets(measurement, view, options, color)
+        self._mixed = has_other_data(existing or [], self.datasets[0].subplot_target)
         left = QVBoxLayout()
         left.setSpacing(9)
         state = measurement.state
@@ -60,6 +62,15 @@ class SendDialog(QDialog):
         self.height_choice = SegmentedChoice(["そのまま", "最大を 100 に"], stretch=True)
         self.height_choice.set_index(int(options.normalize))
         left.addWidget(self.height_choice)
+        self.direction = None
+        if existing is not None:
+            left.addSpacing(8)
+            left.addWidget(Text("X 軸の向き", size=12, bold=True))
+            self.direction = self._switch(left, "右ほど小さくする", options.invert_x and not self._mixed)
+            if self._mixed:
+                left.addWidget(Text("このグラフには NMR 以外のデータがあります。オンにすると、その向きも変わります"
+                                    "(ここだけは次に引き継ぎません)。"))
+            self.direction.toggled.connect(self._show_axis_note)
         left.addWidget(Text("選んだ内容は次に送るときも使います。"))
         left.addStretch(1)
         buttons = QHBoxLayout()
@@ -83,8 +94,8 @@ class SendDialog(QDialog):
         right.addWidget(Text("追加されるデータセット", size=12, bold=True))
         self.listing = Text("", "text_primary")
         right.addWidget(self.listing)
-        right.addWidget(Text("送ったあとに、本体の X 軸の設定で「軸を反転」をオンにしてください"
-                             "(上の図は反転した状態です)。"))
+        self.axis_note = Text()
+        right.addWidget(self.axis_note)
 
         layout = QHBoxLayout(self)
         layout.setContentsMargins(18, 16, 18, 16)
@@ -97,6 +108,7 @@ class SendDialog(QDialog):
         layout.addLayout(right, 1)
         self.resize(980, 600)
         self.setWindowFlag(Qt.WindowType.WindowContextHelpButtonHint, False)
+        self._show_axis_note()      # 画面に入れてから。先に見せると別のウィンドウになる
         self.refresh()
 
     @staticmethod
@@ -112,13 +124,28 @@ class SendDialog(QDialog):
         chosen = SendOptions(
             integrals=self.integrals.isChecked(), values=self.values.isChecked(), peaks=self.peaks.isChecked(),
             integral_style="line" if self.style_choice.index else "curve",
-            whole_range=bool(self.range_choice.index), normalize=bool(self.height_choice.index))
+            whole_range=bool(self.range_choice.index), normalize=bool(self.height_choice.index),
+            invert_x=self.direction is None or self.direction.isChecked())
         if before is not None:
+            if self.direction is None or self._mixed:       # ほかのデータがあるときの選び方は、次に引き継がない
+                chosen.invert_x = before.invert_x
             if not self.integrals.isEnabled():
                 chosen.integrals = before.integrals
             if not self.peaks.isEnabled():
                 chosen.peaks = before.peaks
         return chosen
+
+    def turns_axis(self):
+        return self.direction is not None and self.direction.isChecked()
+
+    def _show_axis_note(self, *_):
+        if self.direction is None:
+            self.axis_note.setText("送ったあとに、本体の X 軸の設定で「軸を反転」をオンにしてください"
+                                   "(上の図は反転した状態です)。")
+        else:
+            self.axis_note.setText("X 軸の向きは変えません。上の図と同じ向きにするときは、本体の X 軸の設定の"
+                                   "「軸を反転」で切り替えます。")
+        self.axis_note.setVisible(not self.turns_axis())
 
     def refresh(self, *_):
         self.integral_box.setEnabled(self.integrals.isChecked())

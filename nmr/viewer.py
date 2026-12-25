@@ -489,19 +489,24 @@ class NmrPanel(QWidget):
         if self.editor.m is None:
             return
         before = SendOptions.from_dict(self.settings.get("send"))
-        dialog = SendDialog(self.editor.m, self.editor.run.view, before, self.next_color(), self.window_)
+        existing = self.ctx.datasets() if hasattr(self.ctx, "set_x_axis_inverted") else None
+        dialog = SendDialog(self.editor.m, self.editor.run.view, before, self.next_color(), self.window_, existing)
         try:
             if dialog.exec() != SendDialog.DialogCode.Accepted:
                 return
             self._remember(send=dialog.options(before).to_dict())
-            self.add_to_graph(dialog.datasets)
+            self.add_to_graph(dialog.datasets, dialog.turns_axis())
         finally:
             dialog.deleteLater()
 
-    def add_to_graph(self, datasets):
+    def add_to_graph(self, datasets, invert=False):
+        """invert は、プラグイン API 2.4 以上の本体でだけ True にする。"""
         with self.ctx.undo_group("[NMR] スペクトルを追加"):
             for ds in datasets:
                 self.ctx.add_dataset(ds)
+            if invert:
+                for subplot in sorted({ds.subplot_target for ds in datasets}):
+                    self.ctx.set_x_axis_inverted(True, subplot=subplot)
         self.window_.toast("グラフに追加しました(本体の Ctrl+Z 1回で戻せます)")
 
     # ---------------------------------------------------------------- 保存
