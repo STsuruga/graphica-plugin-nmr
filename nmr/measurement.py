@@ -144,6 +144,11 @@ class Measurement:
         self.forget_unchanged()
         self.recompute()
 
+    def use_topspin_positions(self):
+        """積分とピークだけを、TopSpin で付けたものに戻す。"""
+        for key in ("integrals", "reference", "peaks"):
+            self.state[key] = copy.deepcopy(self.original[key])
+
     # ---------------------------------------------------------------- 位相
     def turn(self, order, degrees):
         self.state["p0" if order == 0 else "p1"] += float(degrees)
@@ -184,6 +189,10 @@ class Measurement:
     # ---------------------------------------------------------------- 校正
     def calibrate(self, index, ppm):
         self.state["shift"] += float(ppm) - float(self.ppm(index))
+        self.recompute()
+
+    def set_shift(self, ppm):
+        self.state["shift"] = float(ppm)
         self.recompute()
 
     def find_solvent(self):

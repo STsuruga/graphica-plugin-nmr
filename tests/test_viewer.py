@@ -345,6 +345,30 @@ def test_moved_folders_are_found_together(panel, ctx, folder, tmp_path):
     assert all(r.measurement for r in e.runs) and e.m.state["p0"] == 7
 
 
+def test_reprocessed_measurement_asks_above_the_spectrum(panel, ctx, tmp_path):
+    e, window = panel.editor, panel.window_
+    e.edit(e.m.calibrate, e.m.index(3.88), 3.91)
+    data = json.loads(json.dumps(ctx.save_project()))
+    assert window.notices.count() == 0
+    shutil.rmtree(tmp_path / "data")
+    left, sf = syn.LEFT + 0.1, syn.SF / (1 + 1e-7)          # TopSpin で点数を2倍にし、+0.1 ppm 校正した
+    syn.write(tmp_path / "data", syn.spectrum(size=65536, noise=0.002) * 1e6, left=left, sf=sf,
+              width=syn.WIDTH * syn.SF / sf)
+    ctx.load_project(data)
+    QApplication.processEvents()
+    bars = [window.notices.itemAt(k).widget() for k in range(window.notices.count())]
+    assert len(bars) == 2 and all(b.isVisible() for b in bars) and "要確認" in panel.summary.text()
+    assert not window.grab().isNull()
+    peaks = [float(e.m.ppm(p)) for p in e.m.state["peaks"]]
+    assert peaks == pytest.approx([7.88, 3.91], abs=0.001)
+    next(b for b in bars if "topspin" in b.buttons and "校正" in b.buttons["topspin"].text()).buttons["topspin"].click()
+    assert [float(e.m.ppm(p)) for p in e.m.state["peaks"]] == pytest.approx([7.95, 3.98], abs=0.001)
+    assert window.notices.count() == 1
+    window.notices.itemAt(0).widget().buttons["keep"].click()
+    assert window.notices.count() == 0 and "要確認" not in panel.summary.text()
+    assert not ctx.save_project()["runs"][0].get("notices")
+
+
 def test_matching_path():
     old = r"C:\a\x\10\pdata\1"
     assert matching_path(old, [r"D:\b\y\10\pdata\1", r"D:\b\x\10\pdata\1"]) == r"D:\b\x\10\pdata\1"

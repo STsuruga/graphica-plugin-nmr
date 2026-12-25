@@ -7,7 +7,8 @@ import os
 from PySide6.QtCore import QObject, Signal
 
 from .bruker import read_spectrum
-from .measurement import Measurement, no_baseline
+from .measurement import no_baseline
+from .reopen import axis_of, reopen
 
 MODES = ("view", "phase", "base", "cal", "int", "peak")
 PHASE_SPEEDS = (0.25, 0.5, 1.0, 2.0, 4.0)
@@ -16,17 +17,34 @@ FORMAT = 1
 
 
 class Run:
-    """一覧の1行。測定フォルダが見つからない間は measurement が None で、保存されていた補正だけを持つ。"""
+    """一覧の1行。測定フォルダが見つからない間は measurement が None で、保存されていた補正と軸だけを持つ。
 
-    def __init__(self, path, measurement=None, saved=None, view=None, zoom=1.0, name=""):
-        self.path, self.measurement, self.saved = path, measurement, saved
+    notices は、保存した後に測定が変わっていたときの知らせ(reopen.py)。答えるまで、保存しても残す。
+    """
+
+    def __init__(self, path, saved=None, axis=None, view=None, zoom=1.0, name="", notices=()):
+        self.path, self.measurement, self.saved, self.axis = path, None, saved, axis
+        self.notices = list(notices)
         self.view, self.zoom, self.percent = view, zoom, None
-        self.name = name or (measurement.raw.name if measurement else os.path.basename(path))
+        self.name = name
 
     def to_dict(self):
         state = self.measurement.state if self.measurement else self.saved
-        return {"path": self.path, "name": self.name, "state": state,
-                "view": list(self.view) if self.view else None, "zoom": self.zoom}
+        out = {"path": self.path, "name": self.name, "state": state,
+               "view": list(self.view) if self.view else None, "zoom": self.zoom}
+        if self.axis:
+            out["axis"] = self.axis
+        if self.notices:
+            out["notices"] = self.notices
+        return out
+
+    def open(self, path):
+        """測定を読んで、保存されていた補正を合わせる。読めなければ例外で、何も変えない。"""
+        raw = read_spectrum(path)
+        measurement, view, notices = reopen(raw, self.saved, self.axis, self.view, self.notices)
+        self.path, self.measurement, self.saved, self.axis = path, measurement, None, axis_of(raw)
+        self.view, self.notices = view or measurement.full_range(), notices
+        self.name = self.name or raw.name
 
 
 class Editor(QObject):
@@ -76,17 +94,12 @@ class Editor(QObject):
         same = next((k for k, r in enumerate(self.runs) if _same_path(r.path, path)), None)
         if same is not None and self.runs[same].measurement:
             return same
-        measurement = Measurement(read_spectrum(path), self.runs[same].saved if same is not None else None)
+        run = Run(path) if same is None else self.runs[same]
+        run.open(path)
         if same is None:
-            self.runs.append(Run(path, measurement, view=measurement.full_range()))
+            self.runs.append(run)
             return len(self.runs) - 1
-        self._attach(self.runs[same], path, measurement)
         return same
-
-    @staticmethod
-    def _attach(run, path, measurement):
-        run.path, run.measurement, run.saved = path, measurement, None
-        run.view = run.view or measurement.full_range()
 
     def select(self, index):
         self.current = index if self.runs else -1
@@ -150,6 +163,19 @@ class Editor(QObject):
         self.m.reset()
         self._announce()
 
+    def answer(self, kind, choice):
+        """知らせへの答え。choice は "keep"(保存したときのまま)か "topspin"。"""
+        run = self.run
+        notice = next(n for n in run.notices if n["kind"] == kind)
+        run.notices = [n for n in run.notices if n is not notice]
+        if kind == "calibration":
+            self.edit(self.m.set_shift, notice["shift"] if choice == "keep" else 0.0)
+        elif choice == "topspin":
+            self.edit(self.m.use_topspin_positions)
+        else:
+            self.changed.emit()
+        self.runs_changed.emit()
+
     # ---------------------------------------------------------------- それぞれのモード
     def auto_phase(self):
         try:
@@ -196,10 +222,7 @@ class Editor(QObject):
             self.edit(self.m.calibrate, self.picked, ppm)
 
     def clear_calibration(self):
-        def zero():
-            self.m.state["shift"] = 0.0
-            self.m.recompute()
-        self.edit(zero)
+        self.edit(self.m.set_shift, 0.0)
 
     @property
     def percent(self):
@@ -260,8 +283,9 @@ class Editor(QObject):
         self.runs = []
         for entry in data.get("runs", []):
             view = entry.get("view")
-            run = Run(entry["path"], saved=entry.get("state"), view=tuple(view) if view else None,
-                      zoom=float(entry.get("zoom") or 1.0), name=entry.get("name", ""))
+            run = Run(entry["path"], saved=entry.get("state"), axis=entry.get("axis"),
+                      view=tuple(view) if view else None, zoom=float(entry.get("zoom") or 1.0),
+                      name=entry.get("name") or os.path.basename(entry["path"]), notices=entry.get("notices", ()))
             self.runs.append(run)
             self._try_open(run, run.path)
         self.mode = "view"
@@ -269,7 +293,7 @@ class Editor(QObject):
 
     def _try_open(self, run, path):
         try:
-            self._attach(run, path, Measurement(read_spectrum(path), run.saved))
+            run.open(path)
         except (ValueError, OSError, TypeError, KeyError):
             return False
         return True
